@@ -1,36 +1,41 @@
-<!-- LOVABLE:BEGIN -->
+# PureCharge Website — agent notes
 
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+## Stack
 
-## What Lovable manages
+- PERN: PostgreSQL + Express + React + Node.js. The project is no longer a
+  static frontend; the website content is served from PostgreSQL through the
+  Express API in `server/`.
+- `client/` — Vite + React + React Router. Public pages live in
+  `client/src/pages`; the CMS UI lives in `client/src/pages/admin`.
+- `server/` — Express 4, `pg`, JWT auth (`bcryptjs`). All API routes are under
+  `/api`. Admin routes require a Bearer token.
+- `database/` — canonical schema (`schema.sql`) and seed data (`seed.sql`).
+  Keep schema changes in `database/schema.sql` (and a matching seed if needed).
+- The database is hosted on Neon (not local); `DATABASE_URL` in `server/.env`
+  carries the connection string and SSL is enabled automatically for non-local
+  hosts (`server/src/db-config.js`).
 
-Rules outside this block are the project's own. Change the pieces below in
-Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
-connected, `send_message` asks Lovable to do it; otherwise ask the user to
-use the editor.
+## Conventions
 
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
-- **Generated files.** Do not edit a file whose header says it is automatically
-  generated.
-- **AI gateway.** Keep model calls on Lovable's gateway, and keep
-  `LOVABLE_API_KEY` out of browser code.
-- **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `add_connector` only returns the dashboard link. When a
-  connector is enabled, calls go through the connector gateway and need
-  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
-  own key and store it in Secrets.
-- **Secrets.** Lovable manages them. Do not put secret values in the repo.
+- Do not hardcode business content in the client. Add or change content through
+  the CMS tables (services, brands, equipment, gallery, testimonials,
+  trust_reasons, page_headers, settings).
+- Public content is exposed once at `GET /api/content`; the client consumes it
+  through `useSiteContent()` / `useSettings()` in `client/src/lib/content.jsx`.
+  The response includes only `approved` rows from `customer_reviews`.
+- Customer review submissions use `POST /api/reviews` and default to `pending`.
+  Moderation endpoints are under `/api/admin/reviews`; never expose pending or
+  rejected reviews through the public content endpoint.
+- New CMS resources must be added to the whitelist in
+  `server/src/resources.js` and to the admin field config in
+  `client/src/pages/admin/admin.jsx`.
+- Never put secrets in the repo. Server configuration belongs in `server/.env`.
+- Images are served from `client/public/images/` and referenced by path from
+  the database.
 
-<!-- LOVABLE:END -->
+## Commands
 
-## Application structure
-
-- Keep each public content page in its own TanStack route and share the PureCharge navigation, footer, and visual tokens; the source is a static frontend and must not gain a backend or database.
+- `npm run dev` — API (4000) + client (5173) together
+- `npm run db:setup` / `npm run db:seed` — create schema / seed content + admin
+- `npm run build` — production build of the client (the server runs directly)
+- `npm start` — serve the API and built client from `server`
