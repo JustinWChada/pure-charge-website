@@ -1,0 +1,10 @@
+# Local development configuration.
+# Set the password for your local PostgreSQL 18 "postgres" user below.
+DATABASE_URL=
+JWT_SECRET=
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
+
+PORT=
+CORS_ORIGIN=
+
