@@ -1,0 +1,307 @@
+// PureCharge Climate Systems — Prisma schema (Neon PostgreSQL)
+// Spec models (User/UserInvite/SystemSetting/AuditLog/AcUnit/QuoteRequest/ProjectPortfolio)
+// merged with the content-CMS models the public site renders from.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  MAIN_ADMIN
+  MANAGER
+  SALES_EDITOR
+  DEVELOPER
+}
+
+enum QuoteStatus {
+  PENDING
+  CONTACTED
+  DISPATCHED_WHATSAPP
+  COMPLETED
+  CANCELLED
+}
+
+enum ServiceType {
+  INSTALLATION
+  REPAIR
+  MAINTENANCE
+  DIAGNOSTIC
+}
+
+// ─── Users, invites, security ────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         Role     @default(SALES_EDITOR)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  invitesSent       UserInvite[]       @relation("AdminInvites")
+  auditLogs         AuditLog[]
+  securityIncidents SecurityIncident[]
+
+  @@index([role])
+}
+
+model UserInvite {
+  id          String   @id @default(uuid())
+  email       String
+  role        Role
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  isAccepted  Boolean  @default(false)
+  invitedById String
+  invitedBy   User     @relation("AdminInvites", fields: [invitedById], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([tokenHash])
+  @@index([email])
+}
+
+model SystemSetting {
+  id                     String    @id @default(uuid())
+  key                    String    @unique
+  value                  String?
+  developerModeEnabled   Boolean   @default(false)
+  developerModeExpiresAt DateTime?
+  updatedAt              DateTime  @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  role      Role?
+  action    String
+  endpoint  String?
+  ipAddress String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model SecurityIncident {
+  id                 String    @id @default(uuid())
+  title              String
+  description        String
+  severity           String    @default("medium")
+  discoveredAt       DateTime  @default(now())
+  potrazNotifiedAt   DateTime?
+  subjectsNotifiedAt DateTime?
+  resolvedAt         DateTime?
+  reportedById       String?
+  reportedBy         User?     @relation(fields: [reportedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([resolvedAt])
+}
+
+// ─── Business: equipment, quotes, portfolio ──────────────────────────────────
+
+model AcUnit {
+  id              String   @id @default(uuid())
+  modelName       String
+  brand           String   @default("PureCharge")
+  btuRating       Int
+  priceUsd        Decimal  @db.Decimal(10, 2)
+  installationFee Decimal  @default(90.00) @db.Decimal(10, 2)
+  isInverter      Boolean  @default(true)
+  isAvailable     Boolean  @default(true)
+  description     String?
+  arModelUrl      String?
+  imageUrl        String?
+  features        String[] @default([])
+  popular         Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  quotes QuoteRequest[]
+
+  @@index([btuRating])
+  @@index([isAvailable])
+}
+
+model QuoteRequest {
+  id             String      @id @default(uuid())
+  customerName   String
+  customerPhone  String
+  city           String?
+  suburb         String?
+  sessionId      String?
+  roomLength     Float       @default(0)
+  roomWidth      Float       @default(0)
+  calculatedArea Float       @default(0)
+  sunExposure    Boolean     @default(false)
+  occupantsCount Int         @default(2)
+  hasAppliances  Boolean     @default(false)
+  calculatedBtu  Int         @default(0)
+  estimatedPrice Decimal     @default(0) @db.Decimal(10, 2)
+  service        String      @default("")
+  brand          String      @default("")
+  capacity       String      @default("")
+  notes          String      @default("")
+  status         QuoteStatus @default(PENDING)
+  acUnitId       String?
+  acUnit         AcUnit?     @relation(fields: [acUnitId], references: [id], onDelete: SetNull)
+  consentAt      DateTime?
+  consentVersion String      @default("")
+  anonymizedAt   DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@index([status])
+  @@index([customerPhone])
+  @@index([city])
+  @@index([sessionId])
+  @@index([createdAt])
+  @@index([anonymizedAt])
+}
+
+model ProjectPortfolio {
+  id          String      @id @default(uuid())
+  title       String
+  description String?
+  suburb      String
+  serviceType ServiceType @default(INSTALLATION)
+  mediaUrl    String
+  alt         String      @default("")
+  isVideo     Boolean     @default(false)
+  sortOrder   Int         @default(0)
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([serviceType])
+  @@index([suburb])
+}
+
+// ─── Marketing content (admin-managed) ───────────────────────────────────────
+
+model Service {
+  id          String  @id @default(uuid())
+  number      String  @default("")
+  label       String  @default("")
+  title       String  @default("")
+  description String  @default("")
+  detail      String  @default("")
+  imageUrl    String  @default("")
+  icon        String  @default("wind")
+  sortOrder   Int     @default(0)
+  active      Boolean @default(true)
+}
+
+model Brand {
+  id          String  @id @default(uuid())
+  name        String  @default("")
+  label       String  @default("")
+  description String  @default("")
+  badge       String  @default("")
+  iconText    String  @default("")
+  sortOrder   Int     @default(0)
+  active      Boolean @default(true)
+}
+
+model Testimonial {
+  id        String  @id @default(uuid())
+  quote     String  @default("")
+  initials  String  @default("")
+  name      String  @default("")
+  area      String  @default("")
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+}
+
+model TrustReason {
+  id          String  @id @default(uuid())
+  title       String  @default("")
+  description String  @default("")
+  icon        String  @default("shield-check")
+  sortOrder   Int     @default(0)
+  active      Boolean @default(true)
+}
+
+model PageHeader {
+  path    String @id
+  eyebrow String @default("")
+  title   String @default("")
+  text    String @default("")
+}
+
+model CustomerReview {
+  id             String    @id @default(uuid())
+  name           String
+  area           String    @default("")
+  service        String    @default("")
+  rating         Int       @default(5)
+  review         String
+  status         String    @default("pending")
+  consentAt      DateTime?
+  consentVersion String    @default("")
+  createdAt      DateTime  @default(now())
+  reviewedAt     DateTime?
+
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model Faq {
+  id        String  @id @default(uuid())
+  question  String
+  answer    String
+  category  String  @default("General")
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  @@index([active, sortOrder])
+}
+
+model BlogPost {
+  id             String   @id @default(uuid())
+  slug           String   @unique
+  title          String
+  excerpt        String   @default("")
+  content        String   @default("")
+  coverImageUrl  String   @default("")
+  videoUrl       String   @default("")
+  category       String   @default("Advice")
+  tags           String[] @default([])
+  author         String   @default("PureCharge Team")
+  seoTitle       String   @default("")
+  seoDescription String   @default("")
+  published      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([published, createdAt(sort: Desc)])
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(uuid())
+  eventType String
+  city      String?
+  suburb    String?
+  path      String?
+  sessionId String?
+  device    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([city])
+  @@index([sessionId])
+  @@index([createdAt])
+}

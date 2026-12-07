@@ -1,41 +1,34 @@
-import pg from "pg";
-import { clientConfig, databaseName, databaseUrl } from "../src/db-config.js";
-
-let connectionString;
-try {
-  connectionString = databaseUrl();
-} catch (error) {
-  console.error(error.message);
-  process.exit(1);
-}
-
-const client = new pg.Client(clientConfig(connectionString));
+import "dotenv/config";
+import { prisma } from "../db.js";
 
 try {
-  await client.connect();
-} catch (error) {
-  console.error(`Connection failed: ${error.message}`);
-  process.exit(1);
-}
+  const [{ db, version }] = await prisma.$queryRaw`
+    select current_database() as db, version() as version
+  `;
+  console.log(`Connected to "${db}".`);
+  console.log(version.split(" on ")[0]);
 
-const info = await client.query("select current_database() as db, version() as version");
-console.log(`Connected to "${info.rows[0].db}" (${databaseName(connectionString)}).`);
-console.log(info.rows[0].version.split(" on ")[0]);
-
-try {
-  const tables = await client.query(
-    `select relname, n_live_tup as rows
-       from pg_stat_user_tables
-      where schemaname = 'public'
-      order by relname`,
-  );
-  if (tables.rowCount === 0) {
-    console.log("No tables yet. Run `npm run db:setup`.");
-  } else {
-    for (const row of tables.rows) console.log(`${row.relname}: ${row.rows} rows`);
+  const counts = {
+    admin_users: await prisma.user.count(),
+    user_invites: await prisma.userInvite.count(),
+    audit_logs: await prisma.auditLog.count(),
+    system_settings: await prisma.systemSetting.count(),
+    ac_units: await prisma.acUnit.count(),
+    quote_requests: await prisma.quoteRequest.count(),
+    project_portfolio: await prisma.projectPortfolio.count(),
+    services: await prisma.service.count(),
+    brands: await prisma.brand.count(),
+    testimonials: await prisma.testimonial.count(),
+    trust_reasons: await prisma.trustReason.count(),
+    page_headers: await prisma.pageHeader.count(),
+    customer_reviews: await prisma.customerReview.count(),
+  };
+  for (const [table, count] of Object.entries(counts)) {
+    console.log(`${table}: ${count} rows`);
   }
 } catch (error) {
-  console.error(`Could not list tables: ${error.message}`);
+  console.error(`Database check failed: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  await prisma.$disconnect();
 }
-
-await client.end();
